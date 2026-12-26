@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kin Trafic — Centre de Contrôle, LAPI, Hiérarchie & Citoyen</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #060d1f 0%, #0d1b38 55%, #071024 100%);
+      color: #f8fafc;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes pulse-live {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(1.2); }
+    }
+    .live-dot { animation: pulse-live 1.4s infinite ease-in-out; }
+
+    @keyframes pulse-ring {
+      0% { r: 10; opacity: 0.85; }
+      100% { r: 22; opacity: 0; }
+    }
+    .alert-ring { animation: pulse-ring 1.8s infinite ease-out; }
+
+    .cam-feed-bg {
+      background:
+        radial-gradient(circle at 78% 22%, rgba(250, 204, 21, 0.14), transparent 45%),
+        linear-gradient(180deg, #1e293b 0%, #020617 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .cam-scanline {
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.035) 0px,
+        rgba(255, 255, 255, 0.035) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    body.demo-fullscreen #top-bar { display: none !important; }
+    body.demo-fullscreen #main-shell {
+      max-width: 100vw !important;
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+    body.demo-fullscreen #app-container {
+      border-radius: 0 !important;
+      border: none !important;
+      min-height: 100dvh !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- Bouton flottant pour quitter le mode démo plein écran -->
+  <button id="btn-exit-demo" onclick="toggleDemoMode()"
+    class="hidden fixed top-3 right-3 z-50 px-3.5 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 border border-yellow-400/70 text-yellow-300 text-xs font-bold shadow-2xl flex items-center gap-1.5 transition">
+    <span>✕</span> Quitter Mode démo
+  </button>
+
+  <!-- ==================== BARRE SUPÉRIEURE ==================== -->
+  <header id="top-bar" class="sticky top-0 z-40 w-full bg-slate-950/90 backdrop-blur-md border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- Logo & Titre -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-[#0B3B8C] border border-yellow-400/80 flex items-center justify-center shadow">
+          <svg class="w-5 h-5" viewBox="0 0 32 32" fill="none">
+            <path d="M16 3L5 7.5V15.5C5 22.3 9.7 27.6 16 29.5C22.3 27.6 27 22.3 27 15.5V7.5L16 3Z" fill="#0B3B8C" stroke="#FACC15" stroke-width="2"/>
+            <path d="M16 8L17.9 13.4H23.6L19 16.8L20.8 22.2L16 18.9L11.2 22.2L13 16.8L8.4 13.4H14.1L16 8Z" fill="#FACC15"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-none">Kin Trafic</h1>
+          <p class="text-[10px] text-slate-400 leading-tight mt-0.5">Écosystème trafic & sécurité — Kinshasa</p>
+        </div>
+      </div>
+
+      <!-- Sélecteur des 3 vues -->
+      <div class="flex items-center gap-1.5 flex-1 min-w-[260px] justify-center">
+        <button onclick="setView('operator')" id="nav-operator"
+          class="flex-1 max-w-[210px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 bg-[#0B3B8C] text-white border border-yellow-400/80 shadow">
+          <span class="truncate">1. Centre de Contrôle</span>
+          <span id="badge-op" class="px-1.5 py-0.5 rounded-full bg-yellow-400 text-[#0B3B8C] text-[9px] font-extrabold">4</span>
+        </button>
+        <button onclick="setView('hierarchy')" id="nav-hierarchy"
+          class="flex-1 max-w-[210px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-800">
+          <span class="truncate">2. Hiérarchie (PCR)</span>
+          <span id="badge-hi" class="px-1.5 py-0.5 rounded-full bg-slate-700 text-slate-100 text-[9px] font-extrabold">1</span>
+        </button>
+        <button onclick="setView('citizen')" id="nav-citizen"
+          class="flex-1 max-w-[190px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-800">
+          <span class="truncate">3. App Citoyen</span>
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        </button>
+      </div>
+
+      <!-- Filtre Commune + Mode démo -->
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="commune-select" onchange="setCommune(this.value)"
+          class="bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold rounded-xl px-2.5 py-2 focus:outline-none focus:border-yellow-400">
+          <option value="Toutes">Toutes les communes</option>
+          <option value="Gombe">Gombe</option>
+          <option value="Victoire/Kalamu">Victoire/Kalamu</option>
+          <option value="Limete">Limete</option>
+          <option value="Bandalungwa">Bandalungwa</option>
+        </select>
+
+        <button onclick="toggleDemoMode()"
+          class="py-2 px-3 rounded-xl text-xs font-bold bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-300 border border-yellow-400/50 transition whitespace-nowrap">
+          Mode démo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-yellow-400/80 text-white px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold max-w-[92vw]">
+    <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toast-text">Action effectuée</span>
+  </div>
+
+  <!-- Canvas caché pour la capture d'image depuis la vraie caméra -->
+  <canvas id="capture-canvas" class="hidden"></canvas>
+  <!-- Input fichier caché pour l'option de secours photo/caméra native -->
+  <input id="fallback-photo-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleFallbackPhoto(event)" />
+
+  <!-- ==================== CONTENEUR PRINCIPAL ==================== -->
+  <main id="main-shell" class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-5">
+    <div id="app-container" class="rounded-3xl border border-slate-800 bg-[#0a1326] shadow-2xl overflow-hidden min-h-[72vh] flex flex-col">
+
+      <!-- ================================================================ -->
+      <!-- VUE 1 : CENTRE DE CONTRÔLE (OPÉRATEURS)                          -->
+      <!-- ================================================================ -->
+      <section id="view-operator" class="flex-1 flex flex-col">
+        <!-- Sous-en-tête opérationnel -->
+        <div class="bg-gradient-to-r from-[#081b4b] via-[#0B3B8C] to-[#132f6b] border-b border-yellow-400/40 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold text-white">1. Centre de Contrôle (Opérateurs)</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-600 text-white">RESTREINT ÉTAT</span>
+            </div>
+            <p class="text-xs text-blue-200 mt-0.5">Supervision des caméras solaires, bodycams PCR & lecture automatique des plaques (LAPI)</p>
+          </div>
+          <div class="bg-slate-950/70 border border-yellow-400/40 rounded-xl px-3 py-1.5 text-[11px] font-semibold text-yellow-200">
+            Règle terrain : Agents PCR = bodycam uniquement · <span class="text-red-400 font-extrabold">Accès application : AUCUN</span>
+          </div>
+        </div>
+
+        <!-- Onglets internes du Centre de Contrôle -->
+        <div class="bg-slate-950/70 border-b border-slate-800 px-3 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <button onclick="setOpTab('cameras')" data-optab="cameras" class="op-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-[#0B3B8C] shrink-0 transition">
+            Caméras & Flux
+          </button>
+          <button onclick="setOpTab('lapi')" data-optab="lapi" class="op-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0 transition">
+            Plaques LAPI
+          </button>
+          <button onclick="setOpTab('alerts')" data-optab="alerts" class="op-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0 transition">
+            Alertes & Carte
+          </button>
+          <button onclick="setOpTab('agents')" data-optab="agents" class="op-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0 transition">
+            Agents (Bodycams)
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-6 space-y-5 flex-1">
+          <!-- ===== WIDGET CAMÉRA RÉELLE (Affiché dans Caméras & Flux ET Plaques LAPI) ===== -->
+          <div id="real-camera-widget" class="bg-slate-900/90 border border-yellow-400/50 rounded-2xl p-4 shadow-lg space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="cam-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                <div>
+                  <h3 class="text-sm font-extrabold text-white">Caméra réelle de démonstration (Téléphone / PC)</h3>
+                  <p class="text-[11px] text-slate-400">Active la caméra arrière pour filmer en direct et capturer une image vers le module LAPI.</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-start-cam" onclick="startRealCamera()"
+                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow">
+                  Activer la caméra réelle
+                </button>
+                <button id="btn-stop-cam" onclick="stopRealCamera()"
+                  class="hidden px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition shadow">
+                  Couper la caméra
+                </button>
+                <button id="btn-capture-lapi" onclick="captureFrameForLapi()"
+                  class="hidden px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0B3B8C] text-xs font-extrabold transition shadow">
+                  Capturer pour LAPI
+                </button>
+                <button onclick="document.getElementById('fallback-photo-input').click()"
+                  class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold transition">
+                  Prendre / Importer photo
+                </button>
+              </div>
+            </div>
+
+            <!-- Message d'erreur / secours si permission refusée -->
+            <div id="cam-error-box" class="hidden bg-amber-500/15 border border-amber-400/50 rounded-xl px-3.5 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+              <span id="cam-error-text">Caméra indisponible ou permission refusée.</span>
+              <button onclick="document.getElementById('fallback-photo-input').click()"
+                class="px-2.5 py-1 rounded-lg bg-amber-400 text-[#0B3B8C] font-extrabold text-[11px]">
+                Utiliser une photo
+              </button>
+            </div>
+
+            <!-- Flux vidéo en direct + Dernière capture -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <div class="lg:col-span-2 relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-700 min-h-[210px] sm:min-h-[260px] flex items-center justify-center">
+                <video id="real-video" autoplay playsinline muted class="w-full h-full max-h-[320px] object-cover hidden"></video>
+                <div id="video-placeholder" class="text-center p-6 text-slate-400 space-y-1.5">
+                  <svg class="w-11 h-11 mx-auto opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.5-2.5A1 1 0 0121 8.4v7.2a1 1 0 01-1.5.9L15 14m-9 4h7a2 2 0 002-2V8a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                  </svg>
+                  <p class="text-xs font-semibold text-slate-300">Flux caméra en veille</p>
+                  <p class="text-[11px]">Clique sur « Activer la caméra réelle » ou « Prendre / Importer photo ».</p>
+                </div>
+                <span id="live-badge" class="hidden absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                  <span class="w-2 h-2 rounded-full bg-white live-dot"></span> EN DIRECT
+                </span>
+              </div>
+
+              <div class="bg-slate-950/90 border border-slate-700 rounded-2xl p-3 flex flex-col justify-between gap-2">
+                <div>
+                  <p class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">Dernière capture LAPI</p>
+                  <div class="mt-2 rounded-xl overflow-hidden bg-slate-900 border border-slate-800 h-[135px] flex items-center justify-center">
+                    <img id="last-capture-img" alt="Capture LAPI" class="w-full h-full object-cover hidden" />
+                    <span id="last-capture-empty" class="text-[11px] text-slate-500">Aucune capture récente</span>
+                  </div>
+                </div>
+                <p id="last-capture-meta" class="text-[10px] text-slate-400 font-mono">Prêt pour capture…</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- ONGLET 1 : CAMÉRAS & FLUX -->
+          <div id="op-panel-cameras" class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-white">Caméras solaires d'intersection & Bodycams simulées</h3>
+              <span class="text-[11px] text-emerald-300 font-semibold flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span> Réseau actif
+              </span>
+            </div>
+            <div id="cameras-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          </div>
+
+          <!-- ONGLET 2 : PLAQUES LAPI -->
+          <div id="op-panel-lapi" class="hidden space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold text-white">File de Lecture Automatique des Plaques (LAPI)</h3>
+                <p class="text-xs text-slate-400">Chaque capture réelle ou simulée est éditable avant génération du PV.</p>
+              </div>
+              <span id="lapi-count-badge" class="text-xs font-mono font-bold px-2.5 py-1 rounded-xl bg-slate-900 border border-blue-500/40 text-yellow-300">
+                3 détections
+              </span>
+            </div>
+            <div id="lapi-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+          </div>
+
+          <!-- ONGLET 3 : ALERTES & CARTE -->
+          <div id="op-panel-alerts" class="hidden space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+              <!-- Carte tactique SVG -->
+              <div class="lg:col-span-2 bg-[#0d1b33] rounded-2xl border border-slate-700 overflow-hidden p-2">
+                <div class="flex items-center justify-between px-2 py-1.5">
+                  <span class="text-xs font-bold text-white">Carte tactique — Kinshasa</span>
+                  <span class="text-[10px] text-slate-400">4 caméras solaires</span>
+                </div>
+                <svg viewBox="0 0 420 280" class="w-full h-auto rounded-xl select-none">
+                  <rect width="420" height="280" fill="#0b1830"/>
+                  <rect x="20" y="75" width="90" height="55" rx="8" fill="#16284a"/>
+                  <rect x="125" y="70" width="95" height="60" rx="8" fill="#16284a"/>
+                  <rect x="235" y="80" width="105" height="55" rx="8" fill="#16284a"/>
+                  <rect x="70" y="150" width="100" height="60" rx="8" fill="#16284a"/>
+                  <rect x="190" y="150" width="110" height="65" rx="8" fill="#16284a"/>
+                  <rect x="315" y="155" width="85" height="70" rx="8" fill="#16284a"/>
+                  <path d="M-10,48 C60,22 140,68 230,38 C305,12 365,30 435,18 L435,58 C365,68 300,48 228,74 C142,102 58,56 -10,82 Z" fill="#1d4ed8" opacity="0.45"/>
+                  <text x="155" y="45" fill="#93c5fd" font-size="9" font-weight="700" font-style="italic">Fleuve Congo</text>
+
+                  <path d="M40,120 L130,115 L195,165 L285,180 L380,195" fill="none" stroke="#10B981" stroke-width="5" stroke-linecap="round"/>
+                  <path d="M35,112 C95,98 155,92 225,102 C275,110 315,100 375,112" fill="none" stroke="#F59E0B" stroke-width="6" stroke-linecap="round"/>
+                  <path d="M185,105 L195,165 L255,172" fill="none" stroke="#EF4444" stroke-width="6.5" stroke-linecap="round"/>
+
+                  <text x="155" y="80" fill="#f8fafc" font-size="9" font-weight="800">Gombe</text>
+                  <text x="168" y="191" fill="#fca5a5" font-size="8.5" font-weight="800">Victoire</text>
+                  <text x="275" y="160" fill="#cbd5e1" font-size="8.5" font-weight="700">Limete</text>
+                  <text x="112" y="250" fill="#fca5a5" font-size="8.5" font-weight="800">Bandalungwa</text>
+
+                  <circle cx="195" cy="165" r="10" fill="#F59E0B" stroke="#fff" stroke-width="2"/>
+                  <text x="195" y="168.5" text-anchor="middle" fill="#0f172a" font-size="7.5" font-weight="900">C4</text>
+                  <circle cx="170" cy="96" r="10" fill="#10B981" stroke="#fff" stroke-width="2"/>
+                  <text x="170" y="99.5" text-anchor="middle" fill="#0f172a" font-size="7.5" font-weight="900">C6</text>
+                  <circle cx="160" cy="236" r="13" fill="#EF4444" class="alert-ring"/>
+                  <circle cx="160" cy="236" r="10" fill="#DC2626" stroke="#FACC15" stroke-width="2"/>
+                  <text x="160" y="239.5" text-anchor="middle" fill="#fff" font-size="7.5" font-weight="900">C14</text>
+                  <circle cx="285" cy="176" r="10" fill="#2563EB" stroke="#fff" stroke-width="2"/>
+                  <text x="285" y="179.5" text-anchor="middle" fill="#fff" font-size="7.5" font-weight="900">C9</text>
+                </svg>
+              </div>
+
+              <!-- Liste des alertes -->
+              <div class="lg:col-span-3 space-y-3" id="alerts-list"></div>
+            </div>
+          </div>
+
+          <!-- ONGLET 4 : AGENTS (BODYCAMS) -->
+          <div id="op-panel-agents" class="hidden space-y-3">
+            <div class="bg-slate-950/80 border border-red-500/40 rounded-2xl px-4 py-3 text-xs text-slate-200">
+              <strong class="text-red-400">Architecture anti-fraude :</strong> Les agents PCR sur le terrain portent uniquement une bodycam passive reliée au serveur central. <strong class="text-yellow-300">Accès application : AUCUN</strong>.
+            </div>
+            <div id="agents-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- VUE 2 : HIÉRARCHIE (PCR / MINISTÈRE DES TRANSPORTS)              -->
+      <!-- ================================================================ -->
+      <section id="view-hierarchy" class="hidden flex-1 flex flex-col">
+        <div class="bg-gradient-to-r from-[#1e1b4b] via-[#0B3B8C] to-[#1e3a8a] border-b border-yellow-400/50 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold text-white">2. Hiérarchie (PCR / Ministère)</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-yellow-400 text-[#0B3B8C]">EXÉCUTIF</span>
+            </div>
+            <p class="text-xs text-blue-200 mt-0.5">Validation des PV LAPI, décisions de renforts, archivage probatoire & exports officiels</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportReport('csv')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition">
+              Exporter CSV
+            </button>
+            <button onclick="exportReport('json')" class="px-3.5 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#0B3B8C] text-xs font-extrabold shadow transition">
+              Exporter JSON
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 sm:p-6 space-y-5 flex-1">
+          <!-- KPIs -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-3.5 text-center">
+              <p id="kpi-emb" class="text-2xl font-extrabold text-amber-400">0</p>
+              <p class="text-[11px] text-slate-400 font-semibold">Embouteillages</p>
+            </div>
+            <div class="bg-slate-900 border border-blue-500/40 rounded-2xl p-3.5 text-center">
+              <p id="kpi-inf" class="text-2xl font-extrabold text-blue-400">0</p>
+              <p class="text-[11px] text-slate-400 font-semibold">PV / Infractions</p>
+            </div>
+            <div class="bg-slate-900 border border-orange-500/40 rounded-2xl p-3.5 text-center">
+              <p id="kpi-acc" class="text-2xl font-extrabold text-orange-400">0</p>
+              <p class="text-[11px] text-slate-400 font-semibold">Accidents</p>
+            </div>
+            <div class="bg-slate-900 border border-red-500/50 rounded-2xl p-3.5 text-center">
+              <p id="kpi-bra" class="text-2xl font-extrabold text-red-400">1</p>
+              <p class="text-[11px] text-red-300 font-semibold">Sécurité / Braquages</p>
+            </div>
+          </div>
+
+          <!-- Dossiers escaladés -->
+          <div id="hierarchy-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- VUE 3 : APP CITOYEN (PUBLIC - LECTURE SEULE)                     -->
+      <!-- ================================================================ -->
+      <section id="view-citizen" class="hidden flex-1 flex flex-col bg-slate-50 text-slate-900">
+        <div class="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold text-[#0B3B8C]">Kin Trafic — Info Trafic Public</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">LECTURE SEULE</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">État des routes (Vert / Orange / Rouge) et déviations officielles validées</p>
+          </div>
+          <span class="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+            Aucune donnée sensible exposée
+          </span>
+        </div>
+
+        <div class="p-4 sm:p-6 max-w-4xl w-full mx-auto space-y-4 flex-1">
+          <!-- Légende -->
+          <div class="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Fluide (Vert)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Ralentissement (Orange)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-red-500"></span> Embouteillage (Rouge)</span>
+          </div>
+
+          <!-- Cartes de statut par commune/intersection -->
+          <div id="citizen-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+
+          <!-- Déviations actives publiées par le Centre de Contrôle -->
+          <div id="citizen-detours" class="space-y-2.5"></div>
+
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 text-xs text-emerald-900">
+            <strong>Confidentialité :</strong> Cette application publique n'affiche jamais de caméras, de bodycams, de positions policières, de plaques LAPI ni d'incidents de sécurité.
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // ==================== ÉTAT GLOBAL ====================
+    let currentView = 'operator';
+    let currentOpTab = 'cameras';
+    let selectedCommune = 'Toutes';
+    let mediaStream = null;
+
+    const publicTraffic = [
+      { id: 'T1', commune: 'Gombe', axis: 'Bd du 30 Juin / Gare Centrale', status: 'orange', eta: '22 min', detour: 'Aucune déviation active.' },
+      { id: 'T2', commune: 'Victoire/Kalamu', axis: 'Rond-Point Victoire / Av. Kasa-Vubu', status: 'orange', eta: '28 min', detour: 'Ralentissements habituels.' },
+      { id: 'T3', commune: 'Limete', axis: 'Limete / 7e Rue', status: 'green', eta: '14 min', detour: 'Circulation fluide.' },
+      { id: 'T4', commune: 'Bandalungwa', axis: 'Av. Ngaba / Axe Bandalungwa', status: 'green', eta: '16 min', detour: 'Circulation fluide.' }
+    ];
+
+    const simulatedCameras = [
+      { id: 'CAM-04', name: 'CAM 04 — Rond-Point Victoire', commune: 'Victoire/Kalamu', kind: 'Solaire • Batterie 88%', note: 'Saturation modérée détectée' },
+      { id: 'CAM-06', name: 'CAM 06 — Gombe / Bd du 30 Juin', commune: 'Gombe', kind: 'Solaire • Batterie 95%', note: 'Flux normal en cours' },
+      { id: 'CAM-09', name: 'CAM 09 — Limete / 7e Rue', commune: 'Limete', kind: 'Solaire • Batterie 84%', note: 'Surveillance LAPI active' },
+      { id: 'CAM-14', name: 'CAM 14 — Bandalungwa / Axe Ngaba', commune: 'Bandalungwa', kind: 'Solaire • Batterie 91%', note: 'Alerte sécuritaire P1' }
+    ];
+
+    const fieldAgents = [
+      { name: 'Agent K. Nlandu', unit: 'Patrouille PCR-12', commune: 'Victoire/Kalamu', battery: '74%' },
+      { name: 'Agent M. Tshimanga', unit: 'Patrouille PCR-07', commune: 'Bandalungwa', battery: '68%' },
+      { name: 'Agent B. Kabongo', unit: 'Patrouille PCR-04', commune: 'Limete', battery: '85%' }
+    ];
+
+    let alerts = [
+      {
+        id: 'A1', type: 'Embouteillage', commune: 'Victoire/Kalamu',
+        source: 'CAM 04 — Rond-Point Victoire', time: '15:04',
+        desc: 'Saturation sur 1,2 km vers Av. de la Victoire.',
+        deviation: 'Évitez Rond-Point Victoire : passez par Av. Kasa-Vubu puis Bd du 30 Juin.',
+        escalated: false, published: false
+      },
+      {
+        id: 'A2', type: 'Braquage', commune: 'Bandalungwa',
+        source: 'CAM 14 — Axe Ngaba / Bandalungwa', time: '15:02',
+        desc: 'Mouvement suspect & attroupement détecté. Invisible côté Citoyen.',
+        escalated: false, published: false
+      },
+      {
+        id: 'A3', type: 'Infraction', commune: 'Limete',
+        source: 'Bodycam — Patrouille PCR-04', time: '14:58',
+        desc: 'Refus de priorité et feu rouge grillé filmé.',
+        escalated: false, published: false
+      },
+      {
+        id: 'A4', type: 'Accident', commune: 'Gombe',
+        source: 'CAM 06 — Bd du 30 Juin', time: '14:54',
+        desc: 'Accrochage matériel entre deux véhicules sur la voie centrale.',
+        escalated: false, published: false
+      }
+    ];
+
+    let lapiEntries = [
+      {
+        id: 'L1', commune: 'Victoire/Kalamu', plate: 'KN-4829-CD', confidence: '98.4%',
+        source: 'CAM 04 — Victoire (Solaire)', infraction: 'Franchissement feu rouge',
+        status: 'Registre National', owner: 'K. Mbala (Gombe)', time: '15:05',
+        thumb: null, actionDone: null
+      },
+      {
+        id: 'L2', commune: 'Bandalungwa', plate: 'KN-9014-RC', confidence: '96.1%',
+        source: 'CAM 14 — Bandalungwa (Solaire)', infraction: 'Signalement sécuritaire actif',
+        status: 'Véhicule recherché', owner: 'Alerte prioritaire PCR', time: '15:03',
+        thumb: null, actionDone: null
+      },
+      {
+        id: 'L3', commune: 'Gombe', plate: 'KN-2271-AB', confidence: '97.8%',
+        source: 'CAM 06 — Gombe (Solaire)', infraction: 'Stationnement voie de bus',
+        status: 'Registre National', owner: 'S. Lukaku (Limete)', time: '14:51',
+        thumb: null, actionDone: null
+      }
+    ];
+
+    let hierarchyCases = [
+      {
+        id: 'H0', commune: 'Bandalungwa', type: 'Braquage', plate: null,
+        location: 'Axe Ngaba / Bandalungwa', source: 'CAM 14 (Solaire)',
+        desc: 'Dossier préliminaire validé par l’opérateur OP-02.',
+        time: '14:40', priority: 'P1 — Critique', status: 'En attente de décision'
+      }
+    ];
+
+    let publishedDetours = [];
+
+    const BADGE = {
+      Embouteillage: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+      Infraction: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
+      Accident: 'bg-orange-500/20 text-orange-300 border-orange-500/40',
+      Braquage: 'bg-red-500/20 text-red-300 border-red-500/50'
+    };
+
+    // ==================== NAVIGATION & MODE DÉMO ====================
+    function setView(view) {
+      currentView = view;
+      ['operator', 'hierarchy', 'citizen'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+        const btn = document.getElementById(`nav-${v}`);
+        if (v === view) {
+          btn.className = v === 'citizen'
+            ? 'flex-1 max-w-[190px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 bg-white text-[#0B3B8C] border border-emerald-400 shadow'
+            : 'flex-1 max-w-[210px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 bg-[#0B3B8C] text-white border border-yellow-400/80 shadow';
+        } else {
+          btn.className = 'flex-1 max-w-[210px] py-2 px-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-800';
+        }
+      });
+    }
+
+    function setOpTab(tab) {
+      currentOpTab = tab;
+      ['cameras', 'lapi', 'alerts', 'agents'].forEach(t => {
+        document.getElementById(`op-panel-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.op-tab-btn').forEach(btn => {
+        const active = btn.dataset.optab === tab;
+        btn.className = active
+          ? 'op-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-[#0B3B8C] shrink-0 transition'
+          : 'op-tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 shrink-0 transition';
+      });
+      // Widget caméra réelle visible dans "Caméras & Flux" ET "Plaques LAPI"
+      const showCamWidget = (tab === 'cameras' || tab === 'lapi');
+      document.getElementById('real-camera-widget').classList.toggle('hidden', !showCamWidget);
+    }
+
+    function setCommune(commune) {
+      selectedCommune = commune;
+      renderAll();
+    }
+
+    function matchesCommune(item) {
+      return selectedCommune === 'Toutes' || item.commune === selectedCommune;
+    }
+
+    function toggleDemoMode() {
+      const on = document.body.classList.toggle('demo-fullscreen');
+      document.getElementById('btn-exit-demo').classList.toggle('hidden', !on);
+      showToast(on ? 'Mode démo plein écran activé' : 'Mode démo quitté');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    // ==================== CAMÉRA RÉELLE & CAPTURE LAPI ====================
+    async function startRealCamera() {
+      const errBox = document.getElementById('cam-error-box');
+      const errText = document.getElementById('cam-error-text');
+      errBox.classList.add('hidden');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        errText.textContent = "Votre navigateur ne supporte pas l'accès direct à la caméra (HTTPS ou localhost requis). Utilisez le bouton « Prendre / Importer photo ».";
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
+        });
+        const video = document.getElementById('real-video');
+        video.srcObject = mediaStream;
+        video.classList.remove('hidden');
+        document.getElementById('video-placeholder').classList.add('hidden');
+        document.getElementById('live-badge').classList.remove('hidden');
+        document.getElementById('btn-start-cam').classList.add('hidden');
+        document.getElementById('btn-stop-cam').classList.remove('hidden');
+        document.getElementById('btn-capture-lapi').classList.remove('hidden');
+        const dot = document.getElementById('cam-status-dot');
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 live-dot';
+        showToast('Caméra réelle activée en direct !');
+      } catch (err) {
+        errText.textContent = `Accès caméra refusé ou indisponible (${err.name}). Utilisez l'option « Prendre / Importer photo ».`;
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    function stopRealCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      const video = document.getElementById('real-video');
+      video.srcObject = null;
+      video.classList.add('hidden');
+      document.getElementById('video-placeholder').classList.remove('hidden');
+      document.getElementById('live-badge').classList.add('hidden');
+      document.getElementById('btn-start-cam').classList.remove('hidden');
+      document.getElementById('btn-stop-cam').classList.add('hidden');
+      document.getElementById('btn-capture-lapi').classList.add('hidden');
+      document.getElementById('cam-status-dot').className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+      showToast('Caméra coupée');
+    }
+
+    function captureFrameForLapi() {
+      const video = document.getElementById('real-video');
+      if (!video || !video.videoWidth) {
+        showToast("Attends que la vidéo soit affichée avant de capturer.");
+        return;
+      }
+      const canvas = document.getElementById('capture-canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      registerLapiCapture(dataUrl, 'Caméra réelle (Direct)');
+    }
+
+    function handleFallbackPhoto(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        registerLapiCapture(e.target.result, 'Capture photo (Secours)');
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function registerLapiCapture(dataUrl, sourceLabel) {
+      const now = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const simPlate = `KN-${Math.floor(1000 + Math.random() * 8999)}-CD`;
+      const conf = `${(86 + Math.random() * 12).toFixed(1)}%`;
+
+      const img = document.getElementById('last-capture-img');
+      img.src = dataUrl;
+      img.classList.remove('hidden');
+      document.getElementById('last-capture-empty').classList.add('hidden');
+      document.getElementById('last-capture-meta').textContent = `${simPlate} • ${now} • Conf. ${conf}`;
+
+      const communeVal = selectedCommune === 'Toutes' ? 'Gombe' : selectedCommune;
+      lapiEntries.unshift({
+        id: 'L-' + Date.now(),
+        commune: communeVal,
+        plate: simPlate,
+        confidence: conf,
+        source: sourceLabel,
+        infraction: 'Capture à qualifier (LAPI)',
+        status: 'Registre National',
+        owner: 'En attente de validation opérateur',
+        time: now,
+        thumb: dataUrl,
+        actionDone: null
+      });
+      renderLapi();
+      setOpTab('lapi');
+      showToast(`Image capturée et ajoutée dans Plaques LAPI (${simPlate})`);
+    }
+
+    function updatePlateValue(id, value) {
+      const entry = lapiEntries.find(x => x.id === id);
+      if (entry) entry.plate = value.toUpperCase();
+    }
+
+    // ==================== RENDU ====================
+    function renderCameras() {
+      const list = simulatedCameras.filter(matchesCommune);
+      document.getElementById('cameras-grid').innerHTML = list.map(c => `
+        <div class="cam-feed-bg rounded-2xl border border-slate-700 p-3.5 h-36 flex flex-col justify-between shadow">
+          <div class="cam-scanline absolute inset-0 pointer-events-none"></div>
+          <div class="relative z-10 flex items-center justify-between text-[10px]">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 font-bold text-white">
+              <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span> REC
+            </span>
+            <span class="font-mono text-emerald-300 bg-black/60 px-2 py-0.5 rounded">${c.kind}</span>
+          </div>
+          <div class="relative z-10">
+            <p class="text-xs font-extrabold text-white">${c.name}</p>
+            <p class="text-[10px] text-slate-300 mt-0.5">${c.note}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderLapi() {
+      const list = lapiEntries.filter(matchesCommune);
+      document.getElementById('lapi-count-badge').textContent = `${list.length} détection(s)`;
+      document.getElementById('lapi-list').innerHTML = list.length ? list.map(d => `
+        <div class="bg-slate-900 border ${d.status === 'Véhicule recherché' ? 'border-red-500/60' : 'border-slate-800'} rounded-2xl p-3.5 space-y-2.5 shadow">
+          <div class="flex items-start gap-3">
+            ${d.thumb ? `<img src="${d.thumb}" alt="Miniature plaque" class="w-20 h-16 rounded-xl object-cover border border-slate-700 shrink-0" />` : `<div class="w-20 h-16 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-[9px] text-slate-500 shrink-0">LAPI Auto</div>`}
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <input type="text" value="${d.plate}" oninput="updatePlateValue('${d.id}', this.value)"
+                  aria-label="Plaque éditable"
+                  class="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-yellow-400 text-[#0B3B8C] w-36 tracking-wider focus:outline-none focus:ring-2 focus:ring-white" />
+                <span class="text-[10px] font-mono text-emerald-300">Conf. ${d.confidence}</span>
+              </div>
+              <p class="text-[11px] text-slate-300 truncate">${d.source} · ${d.commune} · ${d.time}</p>
+              <p class="text-[11px] text-slate-400"><strong class="text-slate-200">${d.infraction}</strong> — ${d.owner}</p>
+            </div>
+          </div>
+          ${d.actionDone
+            ? `<div class="text-[11px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-center">✓ ${d.actionDone}</div>`
+            : `<div class="grid grid-cols-3 gap-1.5">
+                <button onclick="lapiAction('${d.id}','pv')" class="py-1.5 px-2 rounded-xl bg-[#1D4ED8] hover:bg-blue-600 text-[10px] font-bold text-white transition">Générer PV électronique</button>
+                <button onclick="lapiAction('${d.id}','wanted')" class="py-1.5 px-2 rounded-xl bg-red-600 hover:bg-red-500 text-[10px] font-bold text-white transition">Signaler recherché</button>
+                <button onclick="lapiAction('${d.id}','verify')" class="py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-amber-300 transition">Marquer à vérifier</button>
+              </div>`
+          }
+        </div>
+      `).join('') : `<p class="text-xs text-slate-400 py-6 col-span-2 text-center">Aucune lecture LAPI pour cette commune.</p>`;
+    }
+
+    function renderAlerts() {
+      const list = alerts.filter(matchesCommune);
+      document.getElementById('badge-op').textContent = list.filter(a => !a.escalated).length;
+      document.getElementById('alerts-list').innerHTML = list.map(a => `
+        <div class="bg-slate-900 border ${a.type === 'Braquage' ? 'border-red-500/60' : 'border-slate-800'} rounded-2xl p-3.5 space-y-2 shadow">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${BADGE[a.type]}">${a.type}</span>
+              <span class="text-[11px] text-slate-400 font-semibold">${a.commune}</span>
+            </div>
+            <span class="text-[10px] font-mono text-slate-400">${a.time}</span>
+          </div>
+          <p class="text-xs font-extrabold text-white">${a.source}</p>
+          <p class="text-xs text-slate-300">${a.desc}</p>
+          <div class="flex flex-wrap gap-2 pt-1">
+            ${a.escalated
+              ? `<span class="flex-1 py-1.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold text-center">✓ Transmis Hiérarchie</span>`
+              : `<button onclick="escalateAlert('${a.id}')" class="flex-1 py-1.5 px-3 rounded-xl bg-[#1D4ED8] hover:bg-blue-600 text-[11px] font-bold text-white transition">Valider & Transmettre</button>`
+            }
+            ${a.type === 'Embouteillage' ? (
+              a.published
+                ? `<span class="flex-1 py-1.5 px-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold text-center">✓ Déviation publiée</span>`
+                : `<button onclick="publishDetour('${a.id}')" class="flex-1 py-1.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0B3B8C] text-[11px] font-extrabold transition">Publier déviation vers App Citoyen</button>`
+            ) : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAgents() {
+      const list = fieldAgents.filter(matchesCommune);
+      document.getElementById('agents-grid').innerHTML = list.map(ag => `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <p class="text-sm font-extrabold text-white">${ag.name}</p>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold border border-emerald-500/40">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> EN SERVICE
+            </span>
+          </div>
+          <p class="text-xs text-slate-300">${ag.unit} · ${ag.commune}</p>
+          <p class="text-[11px] font-semibold text-yellow-200 bg-slate-950 border border-yellow-400/30 rounded-xl px-3 py-2">
+            Bodycam active (Batterie ${ag.battery}) · <span class="text-red-400 font-extrabold">Accès application : AUCUN</span>
+          </p>
+        </div>
+      `).join('');
+    }
+
+    function renderHierarchy() {
+      const list = hierarchyCases.filter(matchesCommune);
+      document.getElementById('badge-hi').textContent = list.length;
+      document.getElementById('kpi-emb').textContent = list.filter(c => c.type === 'Embouteillage').length;
+      document.getElementById('kpi-inf').textContent = list.filter(c => c.type === 'Infraction').length;
+      document.getElementById('kpi-acc').textContent = list.filter(c => c.type === 'Accident').length;
+      document.getElementById('kpi-bra').textContent = list.filter(c => c.type === 'Braquage').length;
+
+      document.getElementById('hierarchy-list').innerHTML = list.length ? list.map(c => `
+        <div class="bg-slate-900 border ${c.type === 'Braquage' ? 'border-red-500/60' : 'border-slate-800'} rounded-2xl p-4 space-y-2.5 shadow">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${BADGE[c.type] || BADGE.Infraction}">${c.type} · ${c.priority}</span>
+              ${c.plate ? `<span class="font-mono text-[10px] font-extrabold px-2 py-0.5 rounded bg-yellow-400 text-[#0B3B8C]">${c.plate}</span>` : ''}
+            </div>
+            <span class="text-[11px] font-mono text-slate-400">${c.time}</span>
+          </div>
+          <div>
+            <p class="text-sm font-extrabold text-white">${c.location} <span class="text-xs font-normal text-slate-400">· ${c.commune}</span></p>
+            <p class="text-[11px] text-blue-300 font-semibold">${c.source}</p>
+            <p class="text-xs text-slate-300 mt-1">${c.desc}</p>
+          </div>
+          <p class="text-xs font-bold text-emerald-300">Statut : ${c.status}</p>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <button onclick="setHierarchyStatus('${c.id}','PV validé & notifié')" class="px-2.5 py-1.5 rounded-xl bg-[#1D4ED8] hover:bg-blue-600 text-white text-[10px] font-bold">Valider PV</button>
+            <button onclick="setHierarchyStatus('${c.id}','Renforts dépêchés')" class="px-2.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-[10px] font-bold">Dépêcher renforts</button>
+            <button onclick="setHierarchyStatus('${c.id}','Interception ordonnée')" class="px-2.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold">Interception</button>
+            <button onclick="setHierarchyStatus('${c.id}','Preuve archivée')" class="px-2.5 py-1.5 rounded-xl bg-yellow-400 text-[#0B3B8C] text-[10px] font-extrabold">Archiver preuve</button>
+            <button onclick="setHierarchyStatus('${c.id}','Clôturé')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 text-[10px] font-bold">Clôturer</button>
+          </div>
+        </div>
+      `).join('') : `<p class="text-xs text-slate-400 py-8 col-span-2 text-center">Aucun dossier escaladé pour cette commune.</p>`;
+    }
+
+    function renderCitizen() {
+      const list = publicTraffic.filter(matchesCommune);
+      const colors = {
+        green: { badge: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500', label: 'Fluide' },
+        orange: { badge: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500', label: 'Ralentissement' },
+        red: { badge: 'bg-red-100 text-red-700', dot: 'bg-red-500', label: 'Embouteillage' }
+      };
+      document.getElementById('citizen-grid').innerHTML = list.map(t => {
+        const st = colors[t.status];
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-500">${t.commune}</span>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${st.badge}">
+                <span class="w-2 h-2 rounded-full ${st.dot}"></span> ${st.label}
+              </span>
+            </div>
+            <h3 class="text-sm font-extrabold text-slate-900">${t.axis}</h3>
+            <p class="text-xs text-slate-600">${t.detour} · Temps estimé : <strong>${t.eta}</strong></p>
+          </div>
+        `;
+      }).join('');
+
+      const devList = publishedDetours.filter(matchesCommune);
+      document.getElementById('citizen-detours').innerHTML = devList.map(d => `
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5">
+          <div class="flex justify-between text-[11px] font-bold text-amber-800">
+            <span>Déviation officielle active — ${d.commune}</span>
+            <span>${d.time}</span>
+          </div>
+          <p class="text-xs font-extrabold text-slate-900 mt-1">${d.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    // ==================== ACTIONS ====================
+    function escalateAlert(id) {
+      const a = alerts.find(x => x.id === id);
+      if (!a || a.escalated) return;
+      a.escalated = true;
+      hierarchyCases.unshift({
+        id: 'H-' + Date.now(), commune: a.commune, type: a.type, plate: null,
+        location: a.source, source: 'Centre de Contrôle (Validé)', desc: a.desc,
+        time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        priority: a.type === 'Braquage' ? 'P1 — Critique' : 'P2 — Haute',
+        status: 'Transmis à la Hiérarchie'
+      });
+      renderAlerts();
+      renderHierarchy();
+      showToast(`Incident "${a.type}" transmis à la Hiérarchie`);
+    }
+
+    function publishDetour(id) {
+      const a = alerts.find(x => x.id === id);
+      if (!a || a.published) return;
+      a.published = true;
+      const road = publicTraffic.find(t => t.commune === a.commune);
+      if (road) {
+        road.status = 'red';
+        road.eta = '36 min';
+        road.detour = a.deviation;
+      }
+      publishedDetours.unshift({
+        commune: a.commune,
+        desc: a.deviation,
+        time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      });
+      renderAlerts();
+      renderCitizen();
+      showToast("Déviation publiée en temps réel sur l'App Citoyen !");
+    }
+
+    function lapiAction(id, action) {
+      const d = lapiEntries.find(x => x.id === id);
+      if (!d) return;
+      const now = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      if (action === 'pv') {
+        d.actionDone = `PV électronique transmis (${d.plate})`;
+        hierarchyCases.unshift({
+          id: 'H-' + Date.now(), commune: d.commune, type: 'Infraction', plate: d.plate,
+          location: d.source, source: 'LAPI / Registre National',
+          desc: `PV électronique généré — ${d.infraction}.`,
+          time: now, priority: 'P2 — PV LAPI', status: 'PV transmis à la Hiérarchie'
+        });
+        showToast(`PV électronique généré pour ${d.plate}`);
+      } else if (action === 'wanted') {
+        d.status = 'Véhicule recherché';
+        d.actionDone = `Alerte véhicule recherché transmise (${d.plate})`;
+        hierarchyCases.unshift({
+          id: 'H-' + Date.now(), commune: d.commune, type: 'Braquage', plate: d.plate,
+          location: d.source, source: 'LAPI — Alerte Sécurité',
+          desc: `Véhicule recherché signalé (${d.plate}). Invisible côté Citoyen.`,
+          time: now, priority: 'P1 — Critique', status: 'Alerte priorité transmise'
+        });
+        showToast(`Véhicule recherché ${d.plate} escaladé en P1`);
+      } else {
+        d.status = 'Plaque à vérifier';
+        d.actionDone = 'Marqué à vérifier (contrôle manuel requis)';
+        showToast(`Plaque ${d.plate} marquée à vérifier`);
+      }
+      renderLapi();
+      renderHierarchy();
+    }
+
+    function setHierarchyStatus(id, status) {
+      const c = hierarchyCases.find(x => x.id === id);
+      if (!c) return;
+      c.status = status;
+      renderHierarchy();
+      showToast(`Décision enregistrée : ${status}`);
+    }
+
+    // ==================== EXPORTS CSV / JSON ====================
+    function exportReport(format) {
+      const data = {
+        projet: 'Kin Trafic',
+        commune: selectedCommune,
+        date_export: new Date().toISOString(),
+        incidents: alerts.filter(matchesCommune),
+        lectures_lapi: lapiEntries.filter(matchesCommune).map(({ thumb, ...rest }) => rest),
+        decisions_hierarchie: hierarchyCases.filter(matchesCommune)
+      };
+
+      let content = '';
+      let mime = '';
+      if (format === 'json') {
+        content = JSON.stringify(data, null, 2);
+        mime = 'application/json;charset=utf-8;';
+      } else {
+        const rows = [['Section', 'ID', 'Commune', 'Type/Statut', 'Plaque', 'Source', 'Description', 'Heure', 'Decision']];
+        data.incidents.forEach(a => rows.push(['INCIDENT', a.id, a.commune, a.type, '', a.source, a.desc, a.time, a.escalated ? 'Transmis' : 'En attente']));
+        data.lectures_lapi.forEach(l => rows.push(['LAPI', l.id, l.commune, l.status, l.plate, l.source, l.infraction, l.time, l.actionDone || 'En attente']));
+        data.decisions_hierarchie.forEach(h => rows.push(['HIERARCHIE', h.id, h.commune, h.type, h.plate || '', h.source, h.desc, h.time, h.status]));
+        content = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        mime = 'text/csv;charset=utf-8;';
+      }
+
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `kin-trafic-rapport-${new Date().toISOString().slice(0, 10)}.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`Rapport ${format.toUpperCase()} téléchargé`);
+    }
+
+    function renderAll() {
+      renderCameras();
+      renderLapi();
+      renderAlerts();
+      renderAgents();
+      renderHierarchy();
+      renderCitizen();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
